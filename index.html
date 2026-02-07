@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>局域网文件快传</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+</head>
+<body>
+    <div class="container" id="app">
+        <!-- 模式选择界面 -->
+        <div class="mode-selector" id="modeSelector">
+            <div class="header">
+                <i class="fas fa-exchange-alt"></i>
+                <h1>局域网文件快传</h1>
+                <p class="subtitle">基于WebRTC的P2P文件传输</p>
+            </div>
+            
+            <div class="mode-cards">
+                <div class="mode-card" onclick="selectMode('receiver')">
+                    <div class="mode-icon">
+                        <i class="fas fa-desktop"></i>
+                    </div>
+                    <h3>接收端</h3>
+                    <p>生成连接ID和二维码，等待发送端连接</p>
+                    <div class="mode-tip">
+                        <i class="fas fa-info-circle"></i>
+                        <span>作为文件接收方</span>
+                    </div>
+                </div>
+                
+                <div class="mode-card" onclick="selectMode('sender')">
+                    <div class="mode-icon">
+                        <i class="fas fa-mobile-alt"></i>
+                    </div>
+                    <h3>发送端</h3>
+                    <p>输入接收端ID或扫描二维码连接</p>
+                    <div class="mode-tip">
+                        <i class="fas fa-info-circle"></i>
+                        <span>作为文件发送方</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="tech-info">
+                <div class="info-item">
+                    <i class="fas fa-bolt"></i>
+                    <span>WebRTC P2P直连</span>
+                </div>
+                <div class="info-item">
+                    <i class="fas fa-shield-alt"></i>
+                    <span>端到端加密</span>
+                </div>
+                <div class="info-item">
+                    <i class="fas fa-wifi"></i>
+                    <span>局域网高速传输</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 接收端界面 -->
+        <div class="receiver-container hidden" id="receiverContainer">
+            <div class="header">
+                <i class="fas fa-desktop"></i>
+                <h1>接收端</h1>
+                <button class="btn-back" onclick="goBack()">
+                    <i class="fas fa-arrow-left"></i> 返回
+                </button>
+            </div>
+            
+            <div class="receiver-content">
+                <div class="status-section">
+                    <div class="status-card">
+                        <div class="status-icon" id="receiverStatusIcon">
+                            <i class="fas fa-wifi"></i>
+                        </div>
+                        <h3 id="receiverStatus">等待连接...</h3>
+                        <p class="status-desc">请将连接ID分享给发送端</p>
+                        <div class="connection-id-display">
+                            <div class="id-label">连接ID:</div>
+                            <div class="id-value" id="connectionId">生成中...</div>
+                            <button class="btn-copy" onclick="copyConnectionId()">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="qr-section">
+                        <h4><i class="fas fa-qrcode"></i> 二维码连接</h4>
+                        <div id="qrcode"></div>
+                        <p class="qr-hint">使用发送端扫描此二维码</p>
+                    </div>
+                </div>
+                
+                <div class="info-section">
+                    <div class="info-card">
+                        <h4><i class="fas fa-lightbulb"></i> 使用说明</h4>
+                        <ul class="instructions">
+                            <li>1. 将此连接ID告诉发送端</li>
+                            <li>2. 或让发送端扫描上方二维码</li>
+                            <li>3. 等待发送端连接</li>
+                            <li>4. 接收发送的文件</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="network-info">
+                        <h4><i class="fas fa-network-wired"></i> 网络信息</h4>
+                        <div class="info-grid">
+                            <div class="info-item">
+                                <span class="label">当前IP:</span>
+                                <span class="value" id="currentIP">获取中...</span>
+                            </div>
+                            <div class="info-item">
+                                <span class="label">连接状态:</span>
+                                <span class="value status-indicator" id="peerStatus">未连接</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="connected-section hidden" id="connectedSection">
+                    <div class="section-header">
+                        <h4><i class="fas fa-link"></i> 已连接设备</h4>
+                        <span class="badge" id="connectedCount">0</span>
+                    </div>
+                    <div class="device-list" id="deviceList">
+                        <!-- 设备列表将动态生成 -->
+                    </div>
+                </div>
+                
+                <div class="files-section" id="filesSection">
+                    <div class="section-header">
+                        <h4><i class="fas fa-file-import"></i> 接收的文件</h4>
+                        <button class="btn-clear" onclick="clearReceivedFiles()">
+                            <i class="fas fa-trash"></i> 清空
+                        </button>
+                    </div>
+                    <div class="files-container" id="filesContainer">
+                        <div class="empty-state" id="emptyFiles">
+                            <i class="fas fa-inbox"></i>
+                            <p>暂无接收的文件</p>
+                        </div>
+                        <div class="files-list" id="filesList"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 发送端界面 -->
+        <div class="sender-container hidden" id="senderContainer">
+            <div class="header">
+                <i class="fas fa-mobile-alt"></i>
+                <h1>发送端</h1>
+                <button class="btn-back" onclick="goBack()">
+                    <i class="fas fa-arrow-left"></i> 返回
+                </button>
+            </div>
+            
+            <div class="sender-content">
+                <div class="connection-section">
+                    <div class="connection-methods">
+                        <div class="method-tabs">
+                            <button class="method-tab active" id="tabInput" onclick="switchConnectionMethod('input')">
+                                <i class="fas fa-keyboard"></i>
+                                <span>输入ID连接</span>
+                            </button>
+                            <button class="method-tab" id="tabQR" onclick="switchConnectionMethod('qr')">
+                                <i class="fas fa-qrcode"></i>
+                                <span>扫描二维码</span>
+                            </button>
+                        </div>
+                        
+                        <div class="method-content" id="methodInputContent">
+                            <div class="input-group">
+                                <div class="input-with-icon">
+                                    <i class="fas fa-hashtag"></i>
+                                    <input type="text" id="receiverId" 
+                                           placeholder="请输入接收端的连接ID" 
+                                           maxlength="10">
+                                </div>
+                                <button class="btn-connect" onclick="connectToReceiver()">
+                                    <i class="fas fa-plug"></i> 连接
+                                </button>
+                            </div>
+                            <p class="hint">连接ID可以在接收端页面找到</p>
+                        </div>
+                        
+                        <div class="method-content hidden" id="methodQRContent">
+                            <div class="qr-scanner">
+                                <div class="camera-container">
+                                    <video id="cameraPreview" playsinline></video>
+                                    <div class="camera-overlay">
+                                        <div class="scan-frame"></div>
+                                        <p class="scan-hint">将二维码放入框内</p>
+                                    </div>
+                                    <canvas id="qrCanvas" class="hidden"></canvas>
+                                </div>
+                                <div class="camera-controls">
+                                    <button class="btn-camera" onclick="toggleCamera()">
+                                        <i class="fas fa-camera"></i>
+                                        <span id="cameraStatus">开启相机</span>
+                                    </button>
+                                    <button class="btn-camera" onclick="uploadQRCode()">
+                                        <i class="fas fa-upload"></i>
+                                        <span>上传二维码</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="connection-status hidden" id="senderStatus">
+                        <div class="spinner">
+                            <div class="double-bounce1"></div>
+                            <div class="double-bounce2"></div>
+                        </div>
+                        <h4 id="statusText">连接中...</h4>
+                        <p id="statusDetail">正在建立P2P连接</p>
+                    </div>
+                </div>
+                
+                <div class="file-section hidden" id="fileSection">
+                    <div class="section-header">
+                        <h4><i class="fas fa-paper-plane"></i> 发送文件</h4>
+                        <div class="file-actions">
+                            <button class="btn-action" onclick="clearFiles()">
+                                <i class="fas fa-trash"></i> 清空
+                            </button>
+                            <button class="btn-action" onclick="sendAllFiles()">
+                                <i class="fas fa-paper-plane"></i> 全部发送
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="file-upload-area" id="dropArea">
+                        <div class="upload-content">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <h3>拖放文件到此处</h3>
+                            <p>或 <span class="browse-link" onclick="triggerFileInput()">点击浏览</span> 选择文件</p>
+                            <p class="upload-hint">支持多个文件，单个文件最大2GB</p>
+                            <input type="file" id="fileInput" multiple hidden>
+                        </div>
+                    </div>
+                    
+                    <div class="selected-files" id="selectedFiles">
+                        <div class="files-summary">
+                            <span>已选择 <span id="fileCount">0</span> 个文件</span>
+                            <span>总计: <span id="totalSize">0 B</span></span>
+                        </div>
+                        <div class="files-list" id="fileList"></div>
+                    </div>
+                    
+                    <div class="progress-section hidden" id="progressSection">
+                        <div class="progress-header">
+                            <div class="progress-info">
+                                <span class="file-name" id="currentFileName">正在传输...</span>
+                                <span class="progress-percent" id="progressPercent">0%</span>
+                            </div>
+                            <div class="progress-stats">
+                                <span>速度: <span id="transferSpeed">0 KB/s</span></span>
+                                <span>剩余: <span id="timeRemaining">--</span></span>
+                            </div>
+                        </div>
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progressFill"></div>
+                            </div>
+                        </div>
+                        <div class="transfer-info">
+                            <span>已传输: <span id="bytesTransferred">0 B</span></span>
+                            <span>总大小: <span id="totalBytes">0 B</span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="cameraInput" style="display: none;">
+        <input type="file" accept="image/*" id="qrImageInput">
+    </div>
+
+    <script src="webrtc.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
